@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Remove the container; optionally the isolated home and image.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+wipe_home= wipe_image= assume_yes=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) echo "usage: aitainer clean [--home] [--image] [-y]"; exit 0 ;;
+    --home) wipe_home=1 ;;
+    --image) wipe_image=1 ;;
+    -y|--yes) assume_yes=1 ;;
+    *) aitainer::die "unknown option: $1" ;;
+  esac
+  shift
+done
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+
+confirm() {
+  [ -n "$assume_yes" ] && return 0
+  read -r -p "about to delete $1, continue? [y/N] " reply
+  [[ "$reply" =~ ^[Yy] ]]
+}
+
+"$rt" rm -f "$AITAINER_CONTAINER_NAME" >/dev/null 2>&1 || true
+echo "container removed (if it existed)"
+
+if [ -n "$wipe_home" ]; then
+  case $AITAINER_HOME_DIR in
+    "$HOME"/?*|"") ;;
+    *) aitainer::die "refusing to wipe suspicious AITAINER_HOME_DIR: $AITAINER_HOME_DIR" ;;
+  esac
+  if confirm "the isolated home $AITAINER_HOME_DIR"; then
+    rm -rf -- "$AITAINER_HOME_DIR"
+    echo "removed: $AITAINER_HOME_DIR"
+  fi
+fi
+
+if [ -n "$wipe_image" ]; then
+  if confirm "the image $AITAINER_IMAGE"; then
+    "$rt" rmi "$AITAINER_IMAGE" || aitainer::warn "could not remove image"
+  fi
+fi

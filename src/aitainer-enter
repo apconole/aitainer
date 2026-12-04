@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Open a shell in the running container.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+case ${1:-} in
+  -h|--help) echo "usage: aitainer enter"; exit 0 ;;
+esac
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+aitainer::container_running "$rt" ||
+  aitainer::die "container '$AITAINER_CONTAINER_NAME' is not running; use 'aitainer run'"
+exec "$rt" exec -it "$AITAINER_CONTAINER_NAME" bash

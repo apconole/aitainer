@@ -1,0 +1,16 @@
+{
+  "runtime": "auto",
+  "image": "aitainer:latest",
+  "container_name": "aitainer",
+  "user": null,
+  "home_dir": "~/.cache/aitainer",
+  "container_home": null,
+  "host_link_prefix": "/host-home",
+  "tmpfs_size": "512m",
+  "dockerfile": null,
+  "seeds": [
+    { "src": ".gitconfig", "mode": "copy" },
+    { "src": ".config/opencode", "mode": "bind" },
+    { "src": ".opencode", "mode": "bind" }
+  ]
+}

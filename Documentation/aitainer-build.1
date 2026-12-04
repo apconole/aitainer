@@ -1,0 +1,26 @@
+.TH AITAINER-BUILD 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-build \- build the aitainer container image
+.SH SYNOPSIS
+.B aitainer build
+.RB [ -t
+.IR image ]
+.RB [ --base
+.IR image ]
+.SH DESCRIPTION
+Builds the image named by
+.B AITAINER_IMAGE
+from the shipped Dockerfile, passing the configured container user as a build
+argument. The image contains no user account; the runtime injects the passwd
+entry at start.
+.SH OPTIONS
+.TP
+.BI -t\  image
+Tag to build instead of
+.BR AITAINER_IMAGE .
+.TP
+.BI --base\  image
+Base image override (build argument
+.BR AITAINER_BASE ).
+.SH "SEE ALSO"
+aitainer(1), aitainer-run(1)

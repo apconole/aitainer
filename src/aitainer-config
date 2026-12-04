@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Inspect and edit the per-user JSON config.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+usage() {
+  cat <<'EOF'
+usage: aitainer config <subcommand> [args]
+
+  get <key>                    print effective value (seeds as TSV)
+  set <key> <value>            set a scalar key; "null" restores the default
+  dump                         print the resolved config as JSON
+  seed add <src> <mode> [dest] append a seeding manifest entry
+  seed rm <src>                remove entries by src
+  path                         print the config file location
+
+keys: runtime image container_name user home_dir container_home
+      host_link_prefix tmpfs_size dockerfile seeds
+EOF
+}
+
+scalar_keys=(runtime image container_name user home_dir container_home
+             host_link_prefix tmpfs_size dockerfile)
+
+is_scalar_key() {
+  local k
+  for k in "${scalar_keys[@]}"; do [ "$k" = "$1" ] && return 0; done
+  return 1
+}
+
+# Apply a jq filter to the config atomically; reject invalid results.
+write_cfg() {
+  [ -f "$AITAINER_CONFIG_FILE" ] || aitainer::die "no config at $AITAINER_CONFIG_FILE; run 'aitainer init'"
+  local tmp=$AITAINER_CONFIG_FILE.tmp.$$ err
+  if ! jq "$@" "$AITAINER_CONFIG_FILE" >"$tmp"; then
+    rm -f "$tmp"
+    aitainer::die "failed to update $AITAINER_CONFIG_FILE"
+  fi
+  if ! err=$(jq -e "$AITAINER_CFG_VALIDATE" "$tmp" 2>&1 >/dev/null); then
+    rm -f "$tmp"
+    aitainer::die "refused (result would be invalid): ${err#*\) }"
+  fi
+  mv "$tmp" "$AITAINER_CONFIG_FILE"
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  -h|--help|"") usage; exit 0 ;;
+  path) echo "$AITAINER_CONFIG_FILE"; exit 0 ;;
+esac
+aitainer::require_jq
+
+case $cmd in
+  get)
+    key=${1:-}; [ $# -eq 1 ] || aitainer::die "usage: aitainer config get <key>"
+    aitainer::load_config
+    if [ "$key" = seeds ]; then
+      for i in "${!AITAINER_SEED_SRC[@]}"; do
+        printf '%s\t%s\t%s\t%s\n' "${AITAINER_SEED_SRC[$i]}" "${AITAINER_SEED_MODE[$i]}" \
+          "${AITAINER_SEED_DEST[$i]}" "${AITAINER_SEED_NOTE[$i]}"
+      done
+      exit 0
+    fi
+    is_scalar_key "$key" || aitainer::die "unknown key: $key"
+    var=AITAINER_${key^^}
+    printf '%s\n' "${!var}"
+    ;;
+  set)
+    [ $# -eq 2 ] || aitainer::die "usage: aitainer config set <key> <value>"
+    key=$1 value=$2
+    is_scalar_key "$key" || aitainer::die "unknown key: $key (seeds: use 'config seed add/rm')"
+    write_cfg --arg k "$key" --arg v "$value" \
+      '.[$k] = (if $v == "null" then null else $v end)'
+    ;;
+  dump)
+    aitainer::load_config
+    seeds_json=$(jq -c '[.seeds[]? | {src, mode, dest: (.dest // .src), comment: (.comment // "")}]' \
+      "$AITAINER_CONFIG_FILE")
+    jq -n \
+      --arg runtime "$AITAINER_RUNTIME" --arg image "$AITAINER_IMAGE" \
+      --arg container_name "$AITAINER_CONTAINER_NAME" --arg user "$AITAINER_USER" \
+      --arg home_dir "$AITAINER_HOME_DIR" --arg container_home "$AITAINER_CONTAINER_HOME" \
+      --arg host_link_prefix "$AITAINER_HOST_LINK_PREFIX" --arg tmpfs_size "$AITAINER_TMPFS_SIZE" \
+      --arg dockerfile "$AITAINER_DOCKERFILE" --argjson seeds "$seeds_json" \
+      '{runtime: $runtime, image: $image, container_name: $container_name, user: $user,
+        home_dir: $home_dir, container_home: $container_home,
+        host_link_prefix: $host_link_prefix, tmpfs_size: $tmpfs_size,
+        dockerfile: $dockerfile, seeds: $seeds}'
+    ;;
+  seed)
+    sub=${1:-}; shift || true
+    case $sub in
+      add)
+        [ $# -ge 2 ] && [ $# -le 3 ] || aitainer::die "usage: aitainer config seed add <src> <mode> [dest]"
+        src=$1 mode=$2 dest=${3:-}
+        case $mode in copy|link|bind|bindro) ;; *) aitainer::die "invalid mode: $mode" ;; esac
+        write_cfg --arg s "$src" --arg m "$mode" --arg d "$dest" '
+          ((.seeds // []) | map(select(.src == $s)) | length) as $dup
+          | if $dup > 0 then error("src already seeded: \($s)") else . end
+          | .seeds = ((.seeds // []) + [ {src: $s, mode: $m}
+              + (if $d == "" then {} else {dest: $d} end) ])'
+        ;;
+      rm)
+        [ $# -eq 1 ] || aitainer::die "usage: aitainer config seed rm <src>"
+        src=$1
+        write_cfg --arg s "$src" '.seeds = ((.seeds // []) | map(select(.src != $s)))'
+        ;;
+      *) aitainer::die "unknown subcommand: config seed ${sub:-<none>}" ;;
+    esac
+    ;;
+  *) aitainer::die "unknown subcommand: config $cmd" ;;
+esac

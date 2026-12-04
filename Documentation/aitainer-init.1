@@ -1,0 +1,27 @@
+.TH AITAINER-INIT 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-init \- create the user config and isolated home directory
+.SH SYNOPSIS
+.B aitainer init
+.RB [ --force ]
+.SH DESCRIPTION
+Copies the shipped default config to
+.I ~/.config/aitainer/config.json
+and creates the isolated home directory. An existing config is kept unless
+.B --force
+is given, in which case it is backed up to
+.IR config.json.bak .
+Run this first, edit the config (see
+.BR aitainer-config (1)),
+then use
+.BR "aitainer build"
+and
+.BR "aitainer credentials" .
+.SH OPTIONS
+.TP
+.B --force
+Replace an existing config after backing it up.
+.SH FILES
+.I ~/.config/aitainer/config.json
+.SH "SEE ALSO"
+aitainer(1), aitainer-config(1), aitainer-config.json(5), aitainer-home(1)

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Build the aitainer container image.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+image_override= base_override=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) echo "usage: aitainer build [-t image] [--base image]"; exit 0 ;;
+    -t) image_override=${2:?-t requires an argument}; shift ;;
+    --base) base_override=${2:?--base requires an argument}; shift ;;
+    *) aitainer::die "unknown option: $1" ;;
+  esac
+  shift
+done
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+image=${image_override:-$AITAINER_IMAGE}
+args=(build -t "$image" --build-arg "AITAINER_USER=$AITAINER_USER")
+[ -n "$base_override" ] && args+=(--build-arg "AITAINER_BASE=$base_override")
+exec "$rt" "${args[@]}" -f "$AITAINER_DOCKERFILE" "$(dirname "$AITAINER_DOCKERFILE")"

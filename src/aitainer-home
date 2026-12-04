@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Provision and inspect the isolated home from the seeding manifest.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+action=${1:-status}
+case $action in
+  -h|--help) echo "usage: aitainer home [create|update|status]"; exit 0 ;;
+  create|update|status) ;;
+  *) aitainer::die "unknown action: $action (use create, update, or status)" ;;
+esac
+
+aitainer::load_config
+
+# True if a copy destination is older than its source.
+stale() {
+  local src=$1 dest=$2
+  if [ -d "$src" ]; then
+    [ -n "$(find "$src" -newer "$dest" -print -quit 2>/dev/null)" ]
+  else
+    [ "$src" -nt "$dest" ]
+  fi
+}
+
+provision() {
+  local i src dest target mode note
+  mkdir -p "$AITAINER_HOME_DIR"
+  for i in "${!AITAINER_SEED_SRC[@]}"; do
+    src=$(aitainer::seed_host_src "$i")
+    dest=$AITAINER_HOME_DIR/${AITAINER_SEED_DEST[$i]}
+    mode=${AITAINER_SEED_MODE[$i]}
+    case $mode in
+      copy)
+        if [ ! -e "$src" ]; then aitainer::warn "missing source, skipped: $src"; continue; fi
+        # Replace destinations of the wrong type (e.g. a stale symlink).
+        if [ -L "$dest" ] || { [ -d "$src" ] && [ -e "$dest" ] && [ ! -d "$dest" ]; } ||
+           { [ ! -d "$src" ] && [ -d "$dest" ]; }; then
+          rm -rf "$dest"
+        fi
+        mkdir -p "$(dirname "$dest")"
+        if [ -d "$src" ]; then
+          rsync -a "$src/" "$dest/"
+        else
+          rsync -a "$src" "$dest"
+        fi ;;
+      link)
+        case $src in
+          "$HOME"/*) ;;
+          *) aitainer::die "link source must be under \$HOME: $src" ;;
+        esac
+        target=$AITAINER_HOST_LINK_PREFIX/${src#"$HOME"/}
+        [ -e "$dest" ] && [ ! -L "$dest" ] && rm -rf "$dest"
+        mkdir -p "$(dirname "$dest")"
+        ln -sfn "$target" "$dest" ;;
+      bind|bindro)
+        mkdir -p "$dest" ;;
+    esac
+  done
+}
+
+report() {
+  local i src dest mode issues=0
+  for i in "${!AITAINER_SEED_SRC[@]}"; do
+    src=$(aitainer::seed_host_src "$i")
+    dest=$AITAINER_HOME_DIR/${AITAINER_SEED_DEST[$i]}
+    mode=${AITAINER_SEED_MODE[$i]}
+    case $mode in
+      copy)
+        if [ ! -e "$src" ]; then echo "copy  ${AITAINER_SEED_SRC[$i]}: MISSING source $src"; issues=1
+        elif [ ! -e "$dest" ]; then echo "copy  ${AITAINER_SEED_SRC[$i]}: not provisioned (run 'aitainer home update')"; issues=1
+        elif stale "$src" "$dest"; then echo "copy  ${AITAINER_SEED_SRC[$i]}: stale (run 'aitainer home update')"; issues=1
+        else echo "copy  ${AITAINER_SEED_SRC[$i]}: ok"; fi ;;
+      link)
+        if [ ! -e "$src" ]; then echo "link  ${AITAINER_SEED_SRC[$i]}: MISSING source $src"; issues=1
+        elif [ ! -L "$dest" ]; then echo "link  ${AITAINER_SEED_SRC[$i]}: not provisioned (run 'aitainer home update')"; issues=1
+        else echo "link  ${AITAINER_SEED_SRC[$i]}: ok"; fi ;;
+      bind|bindro)
+        if [ ! -e "$src" ]; then echo "$mode  ${AITAINER_SEED_SRC[$i]}: MISSING source $src"; issues=1
+        elif [ ! -d "$dest" ]; then echo "$mode  ${AITAINER_SEED_SRC[$i]}: mount point missing (run 'aitainer home update')"
+        else echo "$mode  ${AITAINER_SEED_SRC[$i]}: ok"; fi ;;
+    esac
+  done
+  return $issues
+}
+
+case $action in
+  create)
+    [ -d "$AITAINER_HOME_DIR" ] && [ -n "$(ls -A "$AITAINER_HOME_DIR" 2>/dev/null)" ] &&
+      aitainer::die "isolated home not empty: $AITAINER_HOME_DIR (use 'aitainer home update')"
+    provision
+    echo "provisioned: $AITAINER_HOME_DIR" ;;
+  update)
+    provision
+    echo "updated: $AITAINER_HOME_DIR" ;;
+  status)
+    report || exit 1 ;;
+esac

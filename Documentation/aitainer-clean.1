@@ -1,0 +1,27 @@
+.TH AITAINER-CLEAN 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-clean \- remove the container, optionally home and image
+.SH SYNOPSIS
+.B aitainer clean
+.RB [ --home ]
+.RB [ --image ]
+.RB [ -y ]
+.SH DESCRIPTION
+Force-removes the container if it exists. With
+.B --home
+it also deletes the isolated home directory after confirmation, refusing
+paths outside the host home. With
+.B --image
+it also removes the image after confirmation.
+.SH OPTIONS
+.TP
+.B --home
+Also delete the isolated home directory.
+.TP
+.B --image
+Also remove the container image.
+.TP
+.BR -y ", " --yes
+Skip confirmations.
+.SH "SEE ALSO"
+aitainer(1)

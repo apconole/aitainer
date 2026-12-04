@@ -1,0 +1,39 @@
+.TH AITAINER-HOME 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-home \- provision the isolated home from the seeding manifest
+.SH SYNOPSIS
+.B aitainer home
+.RI [ create | update | status ]
+.SH DESCRIPTION
+Applies the
+.B AITAINER_SEEDS
+manifest to the isolated home directory. Manifest entries have the form
+.IR src : mode [: dest ] ,
+where
+.I src
+is relative to the host home (or absolute) and modes are:
+.TP
+.B copy
+rsync into the isolated home; separate and free to diverge.
+.TP
+.B link
+symlink through the read-only host-home mount; live but read-only in use.
+.TP
+.B bind / bindro
+bind mounted at run time; live, writable or read-only.
+.PP
+Link targets are paths as seen inside the container, so they resolve only
+there.
+.SH ACTIONS
+.TP
+.B create
+Provision into an empty or missing home. Fails if it is not empty.
+.TP
+.B update
+Refresh copies and links. Idempotent.
+.TP
+.B status
+Report missing sources, unprovisioned or stale entries, and bind mount
+points. Default action; exits nonzero on problems.
+.SH "SEE ALSO"
+aitainer(1), aitainer-credentials(1)

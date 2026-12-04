@@ -1,0 +1,20 @@
+.TH AITAINER-COPY 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-copy \- copy files between the host and the container
+.SH SYNOPSIS
+.B aitainer copy
+.RB [ -i ]
+.I src dst
+.SH DESCRIPTION
+Wraps the runtime's cp against the running container. The default direction
+is out of the container;
+.B -i
+copies into it. Paths are host-side or container-side accordingly. Mostly
+needed for paths outside the bind mounted home, such as
+.IR /tmp .
+.SH OPTIONS
+.TP
+.B -i
+Copy from the host into the container.
+.SH "SEE ALSO"
+aitainer(1), aitainer-run(1)

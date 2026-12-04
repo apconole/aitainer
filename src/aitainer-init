@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Create the per-user config and the isolated home directory.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+force=
+case ${1:-} in
+  -h|--help) echo "usage: aitainer init [--force]"; exit 0 ;;
+  --force) force=1 ;;
+  "") ;;
+  *) aitainer::die "unknown option: $1" ;;
+esac
+
+aitainer::locate_data
+mkdir -p "$AITAINER_CONFIG_DIR"
+
+if [ -f "$AITAINER_CONFIG_FILE" ] && [ -z "$force" ]; then
+  echo "config already exists: $AITAINER_CONFIG_FILE (use --force to reset)"
+else
+  [ -f "$AITAINER_CONFIG_FILE" ] && cp -a "$AITAINER_CONFIG_FILE" "$AITAINER_CONFIG_FILE.bak"
+  install -m644 "$AITAINER_DEFAULT_CONFIG" "$AITAINER_CONFIG_FILE"
+  echo "wrote: $AITAINER_CONFIG_FILE"
+fi
+
+aitainer::load_config
+mkdir -p "$AITAINER_HOME_DIR"
+echo "isolated home: $AITAINER_HOME_DIR"
+echo "next steps: aitainer build; aitainer credentials; aitainer run"

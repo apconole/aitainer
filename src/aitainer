@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Route "aitainer <command> [args...]" to the sibling aitainer-<command>.
+set -euo pipefail
+
+dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+cmd=${1:-}
+
+usage() {
+  printf 'usage: aitainer <command> [args...]\n\nCommands:\n' >&2
+  local f
+  for f in "$dir"/aitainer-*; do
+    case $f in *-common.sh) continue ;; esac
+    printf '  %s\n' "${f##*/aitainer-}"
+  done
+}
+
+case $cmd in
+  -h|--help|help|"") usage; exit 0 ;;
+esac
+shift
+target=$dir/aitainer-$cmd
+[ -x "$target" ] || { printf 'aitainer: unknown command: %s\n' "$cmd" >&2; usage; exit 1; }
+exec "$target" "$@"

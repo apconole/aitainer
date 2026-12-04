@@ -1,0 +1,138 @@
+.TH AITAINER-CONFIG.JSON 5 "2026-12-04" "aitainer" "File Formats"
+.SH NAME
+config.json \- aitainer user configuration format
+.SH DESCRIPTION
+.I ~/.config/aitainer/config.json
+is parsed as data with
+.BR jq (1)
+and is never evaluated by a shell. Unknown keys are rejected when the config
+is loaded, so typos fail closed instead of being ignored. All scalar values
+must be strings or null; null means "use the computed default".
+.PP
+This matters because aitainer exists to contain untrusted model-generated
+behavior. A config that a shell could execute would turn a writable config
+file into code execution on the host, so the format deliberately cannot
+express commands.
+.SH KEYS
+.TP
+.B runtime
+One of
+.BR auto ,
+.BR podman ,
+.BR docker .
+Default
+.BR auto :
+prefer podman, fall back to docker.
+.TP
+.B image
+Image tag to run and build. Default
+.IR aitainer:latest .
+.TP
+.B container_name
+Container name for
+.BR "aitainer run" .
+Default
+.IR aitainer .
+.TP
+.B user
+Container user name. Default: the host user name from
+.IR id -un .
+.TP
+.B home_dir
+Host directory holding the isolated home, mounted as the container home.
+Default
+.IR ~/.cache/aitainer .
+Only a leading
+.B ~
+or
+.B $HOME
+is expanded; no other substitution happens.
+.TP
+.B container_home
+Home path inside the container. Default
+.IR /home/<user> .
+.TP
+.B host_link_prefix
+Container path where the host home is mounted read-only so
+.B link
+seeds resolve. Default
+.IR /host-home .
+Mounted only when at least one seed uses mode
+.BR link .
+.TP
+.B tmpfs_size
+Size of the container
+.IR /tmp .
+Default
+.IR 512m .
+.TP
+.B dockerfile
+Path to the image definition used by
+.BR "aitainer build" .
+Default: the shipped Dockerfile found next to the installed data files.
+.TP
+.B seeds
+Array of seeding manifest entries, see below. Default entries:
+.I .gitconfig
+(copy),
+.I .config/opencode
+(bind),
+.I .opencode
+(bind).
+.SH SEED ENTRIES
+Each entry is an object with keys
+.BR src ,
+.BR mode ,
+optional
+.B dest
+and optional
+.BR comment .
+No other keys are allowed.
+.TP
+.B src
+Host path, relative to the host home or absolute.
+.TP
+.B mode
+One of:
+.B copy
+(rsync into the isolated home),
+.B link
+(symlink into
+.BR host_link_prefix ,
+source must be under the host home),
+.B bind
+(mount read-write at run time),
+.B bindro
+(mount read-only at run time).
+.TP
+.B dest
+Path inside the container home, relative and non-empty. Defaults to
+.IR src .
+.PP
+Bind mounts are applied parent-first so nested paths do not shadow each
+other. Seeds never touch host state: nothing is written outside the isolated
+home and no host file is moved or deleted.
+.SH EXAMPLE
+.nf
+.RS
+{
+  "runtime": "podman",
+  "image": "aitainer:latest",
+  "home_dir": "~/.cache/aitainer",
+  "seeds": [
+    { "src": ".gitconfig", "mode": "copy" },
+    { "src": ".config/opencode", "mode": "bind" },
+    { "src": ".ssh", "mode": "bindro", "dest": ".ssh", "comment": "keys stay on host" }
+  ]
+}
+.RE
+.fi
+.SH ENVIRONMENT
+Explicit environment variables override the config, which overrides built-in
+defaults: AITAINER_RUNTIME, AITAINER_IMAGE, AITAINER_CONTAINER_NAME,
+AITAINER_USER, AITAINER_HOME_DIR, AITAINER_CONTAINER_HOME,
+AITAINER_HOST_LINK_PREFIX, AITAINER_TMPFS_SIZE, AITAINER_DOCKERFILE.
+.SH FILES
+.I ~/.config/aitainer/config.json
+.SH "SEE ALSO"
+aitainer(1), aitainer-config(1), aitainer-home(1), jq(1)

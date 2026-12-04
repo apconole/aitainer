@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Copy files between the host and the container. Default direction is out of
+# the container; -i copies in. Only useful for paths outside the bind mounted
+# home, such as /tmp.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+into=
+case ${1:-} in
+  -h|--help) echo "usage: aitainer copy [-i] src dst"; exit 0 ;;
+  -i) into=1; shift ;;
+esac
+[ $# -eq 2 ] || aitainer::die "usage: aitainer copy [-i] src dst"
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+if [ -n "$into" ]; then
+  exec "$rt" cp -- "$1" "$AITAINER_CONTAINER_NAME:$2"
+else
+  exec "$rt" cp -- "$AITAINER_CONTAINER_NAME:$1" "$2"
+fi

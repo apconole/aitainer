@@ -1,0 +1,13 @@
+.TH AITAINER-ENTER 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-enter \- open a shell in the running container
+.SH SYNOPSIS
+.B aitainer enter
+.SH DESCRIPTION
+Execs an interactive bash shell in the already-running container named by
+.BR AITAINER_CONTAINER_NAME .
+Fails if the container is not running; use
+.B aitainer run
+to start one.
+.SH "SEE ALSO"
+aitainer(1), aitainer-run(1)

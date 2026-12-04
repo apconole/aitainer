@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Start the container. With arguments, run them in the container instead of an
+# interactive shell.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+dry_run=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) echo "usage: aitainer run [--dry-run] [command...]"; exit 0 ;;
+    --dry-run) dry_run=1 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+  shift
+done
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+aitainer::build_run_args tty
+
+if [ -n "$dry_run" ]; then
+  printf '%s' "$rt"
+  for a in "${AITAINER_RUN_ARGS[@]}"; do printf ' %q' "$a"; done
+  if [ $# -gt 0 ]; then printf ' %q %q' -c "$*"; fi
+  printf '\n'
+  exit 0
+fi
+
+if [ $# -gt 0 ]; then
+  exec "$rt" "${AITAINER_RUN_ARGS[@]}" -c "$*"
+else
+  exec "$rt" "${AITAINER_RUN_ARGS[@]}"
+fi

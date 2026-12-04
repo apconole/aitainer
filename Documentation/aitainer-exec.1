@@ -1,0 +1,21 @@
+.TH AITAINER-EXEC 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-exec \- run a command in the running container
+.SH SYNOPSIS
+.B aitainer exec
+.RB [ --start ]
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+Runs a command in the running container via exec. Without
+.BR --start ,
+fails if the container is not running. With
+.BR --start ,
+launches it detached first, keeping it alive so repeated execs attach to the
+same container.
+.SH OPTIONS
+.TP
+.B --start
+Start the container detached if it is not running.
+.SH "SEE ALSO"
+aitainer(1), aitainer-run(1)

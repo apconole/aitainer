@@ -1,0 +1,64 @@
+.TH AITAINER 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer \- manage an isolated opencode container environment
+.SH SYNOPSIS
+.B aitainer
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+.B aitainer
+builds and runs a container image that provides an isolated home directory,
+credentials, and configuration for running opencode. Per-user settings live in
+.I ~/.config/aitainer/config.json\fR,
+created by
+.BR "aitainer init" .
+The isolated home on the host defaults to
+.I ~/.cache/aitainer
+and is bind mounted as the user's home inside the container. A seeding
+manifest in the config decides which host files are copied, symlinked, or
+bind mounted into it.
+.SH COMMANDS
+.TP
+.B init
+Create the user config and isolated home directory.
+.TP
+.B config
+Inspect and edit the user config.
+.TP
+.B build
+Build the container image.
+.TP
+.B home
+Provision or inspect the isolated home from the manifest.
+.TP
+.B credentials
+Set up git identity, an SSH key, and opencode auth for the container.
+.TP
+.B run
+Start the container, interactively or with a command.
+.TP
+.B enter
+Open a shell in the running container.
+.TP
+.B exec
+Run a command in the running container.
+.TP
+.B copy
+Copy files between the host and the container.
+.TP
+.B clean
+Remove the container, optionally the isolated home and image.
+.SH FILES
+.I ~/.config/aitainer/config.json
+.RS
+Per-user configuration and seeding manifest, parsed as data only; see
+.BR aitainer-config.json (5).
+.RE
+.I ~/.cache/aitainer
+.RS
+Isolated home directory on the host.
+.RE
+.SH "SEE ALSO"
+aitainer-init(1), aitainer-config(1), aitainer-build(1), aitainer-home(1),
+aitainer-credentials(1), aitainer-run(1), aitainer-enter(1), aitainer-exec(1),
+aitainer-copy(1), aitainer-clean(1), aitainer-config.json(5)

@@ -1,0 +1,72 @@
+.TH AITAINER-CONFIG 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-config \- inspect and edit the user config
+.SH SYNOPSIS
+.B aitainer config
+.I subcommand
+.RI [ args ]
+.SH DESCRIPTION
+Reads and edits
+.IR ~/.config/aitainer/config.json .
+Values are validated against the config schema before any edit is saved; an
+edit that would make the config invalid is refused. Edits are atomic.
+.B get
+and
+.B dump
+print effective values, i.e. after applying environment overrides and
+computed defaults.
+.SH SUBCOMMANDS
+.TP
+.BI "get " key
+Print the effective value of
+.IR key .
+For
+.BR seeds ,
+print one tab-separated entry per line: src, mode, dest, comment.
+.TP
+.BI "set " "key value"
+Set a scalar key. The literal value
+.B null
+restores the built-in default. Seed entries are edited with
+.B "config seed"
+instead.
+.TP
+.B dump
+Print the fully resolved config as JSON, including computed defaults such
+as the user name and container home.
+.TP
+.BI "seed add " "src mode "\c
+.RB [ dest ]
+Append a seeding manifest entry.
+.I mode
+is one of
+.BR copy ,
+.BR link ,
+.BR bind ,
+.BR bindro .
+.I dest
+defaults to
+.IR src .
+.TP
+.BI "seed rm " src
+Remove all entries with the given src.
+.TP
+.B path
+Print the config file location.
+.SH "CONFIG KEYS"
+runtime, image, container_name, user, home_dir, container_home,
+host_link_prefix, tmpfs_size, dockerfile, seeds. See
+.BR aitainer-config.json (5).
+.SH EXAMPLES
+.nf
+.RS
+aitainer config get runtime
+aitainer config set image myrepo/aitainer:dev
+aitainer config seed add .vimrc copy
+aitainer config seed rm .opencode
+.RE
+.fi
+.SH FILES
+.I ~/.config/aitainer/config.json
+.SH "SEE ALSO"
+aitainer(1), aitainer-init(1), aitainer-config.json(5)

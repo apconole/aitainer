@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run a command in the running container. --start launches it detached first.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+start=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) echo "usage: aitainer exec [--start] command..."; exit 0 ;;
+    --start) start=1 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+  shift
+done
+[ $# -gt 0 ] || aitainer::die "no command given"
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+if ! aitainer::container_running "$rt"; then
+  [ -n "$start" ] || aitainer::die "container not running; use --start to launch it detached"
+  aitainer::build_run_args detach
+  "$rt" "${AITAINER_RUN_ARGS[@]}" -c 'sleep infinity' >/dev/null
+fi
+exec "$rt" exec -it "$AITAINER_CONTAINER_NAME" "$@"

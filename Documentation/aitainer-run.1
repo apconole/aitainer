@@ -1,0 +1,31 @@
+.TH AITAINER-RUN 1 "2026-12-04" "aitainer" "User Commands"
+.SH NAME
+aitainer-run \- start the aitainer container
+.SH SYNOPSIS
+.B aitainer run
+.RB [ --dry-run ]
+.RI [ command ]
+.SH DESCRIPTION
+Starts the container with a hardened configuration: no new privileges, all
+capabilities dropped, a private tmpfs for
+.IR /tmp ,
+the isolated home mounted as the container home, and one mount per
+.B bind
+or
+.B bindro
+manifest entry. With podman this uses
+.B --userns=keep-id
+so ownership matches the host user; with docker it runs as the host uid/gid
+and pins
+.BR HOME .
+.PP
+Without a command an interactive bash shell starts. With a command it runs
+via
+.BR "bash -c" .
+The container is removed on exit.
+.SH OPTIONS
+.TP
+.B --dry-run
+Print the assembled runtime command and exit.
+.SH "SEE ALSO"
+aitainer(1), aitainer-enter(1), aitainer-exec(1)

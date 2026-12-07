@@ -18,6 +18,14 @@ manifest entry. With podman this uses
 so ownership matches the host user; with docker it runs as the host uid/gid
 and pins
 .BR HOME .
+On SELinux-enabled hosts the isolated home and bind mounts carry the
+runtime's
+.B ,z
+relabel flag so the container can access them. The read-only mount backing
+.B link
+manifest entries is never relabeled, since that would relabel the entire
+host home; under enforcing mode such entries therefore require permissive
+policy or a different seed mode.
 .PP
 Without a command an interactive bash shell starts. With a command it runs
 via

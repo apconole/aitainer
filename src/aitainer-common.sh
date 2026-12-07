@@ -181,8 +181,15 @@ aitainer::container_running() {
 # with the image and a bare 'bash'; callers append entrypoint args.
 # $1: tty (default) or detach.
 aitainer::build_run_args() {
-  local mode=${1:-tty} rt i src dest smode ro line
+  local mode=${1:-tty} rt i src dest smode ro line selinux_opt=
   rt=$(aitainer::detect_runtime)
+  # Under SELinux the container domain can only reach container_file_t files,
+  # so ask the runtime to relabel bind sources (",z", shared). Never applied
+  # to the read-only $HOME link mount: that would relabel the user's entire
+  # home directory and break the host session.
+  if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled 2>/dev/null; then
+    selinux_opt=,z
+  fi
   AITAINER_RUN_ARGS=(run --rm --name "$AITAINER_CONTAINER_NAME"
     --security-opt=no-new-privileges --cap-drop=ALL
     --tmpfs "/tmp:rw,nosuid,size=$AITAINER_TMPFS_SIZE")
@@ -197,7 +204,7 @@ aitainer::build_run_args() {
     # docker has no keep-id; run as the host uid/gid and pin HOME.
     AITAINER_RUN_ARGS+=(-u "$(id -u):$(id -g)" -e "HOME=$AITAINER_CONTAINER_HOME")
   fi
-  AITAINER_RUN_ARGS+=(-v "$AITAINER_HOME_DIR:$AITAINER_CONTAINER_HOME:rw")
+  AITAINER_RUN_ARGS+=(-v "$AITAINER_HOME_DIR:$AITAINER_CONTAINER_HOME:rw$selinux_opt")
 
   # Bind mounts sorted by container path so parents mount before children.
   local lines=()
@@ -218,7 +225,7 @@ aitainer::build_run_args() {
     while IFS='|' read -r dest src smode; do
       ro=rw
       [ "$smode" = bindro ] && ro=ro
-      AITAINER_RUN_ARGS+=(-v "$src:$dest:$ro")
+      AITAINER_RUN_ARGS+=(-v "$src:$dest:$ro$selinux_opt")
     done < <(printf '%s\n' "${lines[@]}" | sort)
   fi
 

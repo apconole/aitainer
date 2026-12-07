@@ -10,6 +10,9 @@ for rt in podman docker; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"$stub/$rt"
   chmod +x "$stub/$rt"
 done
+# Default "SELinux off" so run-parity expectations hold on enforcing hosts.
+printf '#!/usr/bin/env bash\nexit 1\n' >"$stub/selinuxenabled"
+chmod +x "$stub/selinuxenabled"
 trap 'rm -rf "$root"' EXIT
 
 pass=0 fail=0
@@ -135,6 +138,25 @@ case $out in *'-c echo\ hi'*) ok "run trailing command" ;; *) bad "run trailing 
 mkdir -p "$HOME/.cache/aitainer"
 aitainer config seed add .linkme link >/dev/null; touch "$HOME/.linkme"
 expect_ok "host-home mount for links" "/host-home:ro" aitainer run --dry-run
+
+# --- SELinux relabeling ---------------------------------------------------------
+new_env t4b; aitainer init >/dev/null
+mkdir -p "$HOME/.config/opencode" "$HOME/.opencode"
+stubon=$root/stub-on; mkdir -p "$stubon"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$stubon/selinuxenabled"
+chmod +x "$stubon/selinuxenabled"
+ch=/home/$(id -un)
+out=$(PATH="$stubon:$PATH" aitainer run --dry-run)
+case $out in *"-v $HOME/.cache/aitainer:$ch:rw\\,z "*|*"-v $HOME/.cache/aitainer:$ch:rw\\,z") ok "home mount relabels" ;;
+              *) bad "home mount relabels ($out)" ;; esac
+case $out in *"-v $HOME/.config/opencode:$ch/.config/opencode:rw\\,z "*|*"-v $HOME/.config/opencode:$ch/.config/opencode:rw\\,z") ok "bind seed relabels" ;;
+              *) bad "bind seed relabels ($out)" ;; esac
+aitainer config seed add .linkme link >/dev/null; touch "$HOME/.linkme"
+out=$(PATH="$stubon:$PATH" aitainer run --dry-run)
+case $out in *"$HOME:/host-home:ro\\,z"*) bad "link mount stays unlabeled" ;;
+              *"$HOME:/host-home:ro "*|*"$HOME:/host-home:ro") ok "link mount stays unlabeled" ;;
+              *) bad "link mount stays unlabeled ($out)" ;; esac
+# SELinux off must still produce the plain mounts (stub default, t4 above).
 
 # --- home provisioning -------------------------------------------------------
 new_env t5; aitainer init >/dev/null

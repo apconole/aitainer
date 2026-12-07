@@ -152,6 +152,62 @@ lh=$HOME/.cache/aitainer/.linkme
   && ok "link seed symlinked" || bad "link seed symlinked"
 [ -d "$HOME/.cache/aitainer/.opencode" ] && ok "bind mount point created" || bad "bind mount point created"
 
+# --- status -------------------------------------------------------------------
+new_env t6; aitainer init >/dev/null
+# Stateful stub: canned inspect/ps answers from files under $HOME/stubstate.
+cat >"$stub/podman" <<'EOF'
+#!/usr/bin/env bash
+s=$HOME/stubstate
+case $1 in
+  image)   [ -f "$s/image" ] && cat "$s/image" && exit 0; exit 1 ;;
+  inspect) f="$s/i_${*: -1}"
+           [ -f "$f" ] && cat "$f" && exit 0; exit 1 ;;
+  ps)      cat "$s/ids" 2>/dev/null; exit 0 ;;
+esac
+exit 0
+EOF
+chmod +x "$stub/podman"
+mkdir -p "$HOME/stubstate"
+
+expect_ok "status absent image" "not built" aitainer status
+expect_ok "status absent container" "not running" aitainer status
+expect_fail "status unknown option" "" aitainer status --nope
+
+# Rebuild heuristic: Dockerfile mtime vs image build time.
+printf 'sha256:aaa|2026-06-01T00:00:00Z|1073741824\n' >"$HOME/stubstate/image"
+: >"$HOME/df"; aitainer config set dockerfile "$HOME/df" >/dev/null
+touch -d '2026-01-01' "$HOME/df"
+expect_ok "status rebuild up to date" "up to date" aitainer status
+touch -d '2099-01-01' "$HOME/df"
+expect_ok "status rebuild stale" "Dockerfile changed" aitainer status
+
+# Container running, and --all matching by name, image ID, or neither.
+printf '/aitainer|aitainer:latest|sha256:aaa|2026-06-02T00:00:00Z|running|0|2026-12-07T08:00:00Z|x\n' \
+  >"$HOME/stubstate/i_aitainer"
+expect_ok "status running" "running (started" aitainer status
+printf 'c1\nc2\nc3\n' >"$HOME/stubstate/ids"
+printf '/aitainer|aitainer:latest|sha256:aaa|2026-06-02T00:00:00Z|running|0|t|x\n' \
+  >"$HOME/stubstate/i_c1"
+printf '/sidebox|other:tag|sha256:aaa|2026-06-01T00:00:00Z|exited|1|x|2026-06-01T10:00:00Z\n' \
+  >"$HOME/stubstate/i_c2"
+printf '/nope|busybox:latest|sha256:bbb|2026-06-01T00:00:00Z|running|0|x|x\n' \
+  >"$HOME/stubstate/i_c3"
+out=$(aitainer status --all)
+case $out in *sidebox*) ok "--all lists image-id match" ;;
+              *) bad "--all lists image-id match ($out)" ;; esac
+case $out in *nope*) bad "--all skips unrelated container" ;;
+              *) ok "--all skips unrelated container" ;; esac
+case $out in *'*aitainer'*) ok "--all marks configured container" ;;
+              *) bad "--all marks configured container ($out)" ;; esac
+
+out=$(aitainer status --json)
+jq -e '.image.built and .rebuild_needed == true
+       and .container.state == "running"' <<<"$out" >/dev/null \
+  && ok "status json fields" || bad "status json fields ($out)"
+out=$(aitainer status --all --json)
+jq -e '.containers | length == 2' <<<"$out" >/dev/null \
+  && ok "status json --all containers" || bad "status json --all containers ($out)"
+
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

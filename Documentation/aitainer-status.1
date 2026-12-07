@@ -1,0 +1,52 @@
+.TH AITAINER-STATUS 1 "2026-12-07" "aitainer" "User Commands"
+.SH NAME
+aitainer-status \- report container, image, and home state
+.SH SYNOPSIS
+.B aitainer status
+.RB [ --all ]
+.RB [ --json ]
+.SH DESCRIPTION
+Prints the detected runtime, the config path, the image build time and
+size, the state of the configured container (running, exited, or absent),
+and a one-line summary of the isolated home directory. Missing images and
+containers are reported, not treated as errors; the exit status is zero
+whenever the report could be produced.
+.PP
+The rebuild line compares the modification time of the Dockerfile against
+the image build time. Because the shipped Dockerfile copies no host files,
+a newer Dockerfile means the image is stale and
+.BR "aitainer build"
+should be rerun. Note that this check cannot detect an updated base image
+upstream, newer distribution packages, or changed build arguments; rebuild
+periodically if you rely on current packages.
+.SH OPTIONS
+.TP
+.B --all
+Also list every container created from the configured image, including
+those started under other names via a
+.B container_name
+override. The configured container is marked with a leading
+.BR * .
+Containers are matched by image reference or image ID, so containers left
+on an untagged image by a later rebuild are still shown when they carry
+the configured name.
+.TP
+.B --json
+Emit the report as a single JSON object instead of text. Fields include
+.IR runtime ,
+.IR config_file ,
+.IR image ,
+.IR dockerfile ,
+.IR rebuild_needed (true,
+false, or null when it cannot be determined; an unbuilt image carries
+.RB "built: false"),
+.IR container ,
+and
+.IR home .
+With
+.BR --all ,
+a
+.I containers
+array is added.
+.SH "SEE ALSO"
+aitainer(1), aitainer-build(1), aitainer-home(1)

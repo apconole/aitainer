@@ -48,6 +48,10 @@ Copy files between the host and the container.
 .TP
 .B clean
 Remove the container, optionally the isolated home and image.
+.TP
+.B status
+Report container, image, and home state, including whether the image
+looks in need of a rebuild.
 .SH FILES
 .I ~/.config/aitainer/config.json
 .RS
@@ -61,4 +65,4 @@ Isolated home directory on the host.
 .SH "SEE ALSO"
 aitainer-init(1), aitainer-config(1), aitainer-build(1), aitainer-home(1),
 aitainer-credentials(1), aitainer-run(1), aitainer-enter(1), aitainer-exec(1),
-aitainer-copy(1), aitainer-clean(1), aitainer-config.json(5)
+aitainer-copy(1), aitainer-clean(1), aitainer-status(1), aitainer-config.json(5)

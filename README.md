@@ -41,6 +41,7 @@ Or run directly from the repo: `src/aitainer`.
     aitainer exec [--start] command      run a command in the container
     aitainer copy [-i] src dst           copy files with the container
     aitainer clean [--home] [--image]    remove container, home, image
+    aitainer status [--all] [--json]     show container/image/rebuild state
 
 See `man 1 aitainer` for an overview and one man page per command.
 

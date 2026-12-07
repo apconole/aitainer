@@ -6,10 +6,10 @@ COMPDIR ?= $(PREFIX)/share/bash-completion/completions
 
 CMDS := aitainer aitainer-build aitainer-clean aitainer-config aitainer-copy \
         aitainer-credentials aitainer-enter aitainer-exec aitainer-home \
-        aitainer-init aitainer-run
+        aitainer-init aitainer-run aitainer-status
 MAN1 := aitainer.1 aitainer-build.1 aitainer-clean.1 aitainer-config.1 \
         aitainer-copy.1 aitainer-credentials.1 aitainer-enter.1 aitainer-exec.1 \
-        aitainer-home.1 aitainer-init.1 aitainer-run.1
+        aitainer-home.1 aitainer-init.1 aitainer-run.1 aitainer-status.1
 MAN5 := aitainer-config.json.5
 
 install:

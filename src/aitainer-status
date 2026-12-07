@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Report container, image, and home state; flag likely-stale images.
+set -euo pipefail
+# shellcheck source=aitainer-common.sh
+. "$(dirname "$(readlink -f "$0")")/aitainer-common.sh"
+
+all= json=
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help) echo "usage: aitainer status [--all] [--json]"; exit 0 ;;
+    --all) all=1 ;;
+    --json) json=1 ;;
+    *) aitainer::die "unknown option: $1" ;;
+  esac
+  shift
+done
+
+aitainer::load_config
+rt=$(aitainer::detect_runtime)
+
+# Human timestamp; prints the raw value when unparseable.
+fmt_time() { date -d "$1" '+%Y-%m-%d %H:%M' 2>/dev/null || printf '%s\n' "$1"; }
+
+# Human byte count from a decimal byte string.
+fmt_size() {
+  awk -v b="${1:-0}" 'BEGIN {
+    split("B KB MB GB TB", u); i = 1
+    while (b >= 1024 && i < 5) { b /= 1024; i++ }
+    printf (i == 1 ? "%d %s" : "%.1f %s"), b, u[i]
+  }'
+}
+
+# Inspect template. Start/finish fields are named differently by the two
+# runtimes; everything else is common. .Name carries a leading slash on
+# docker only; strip it after parsing.
+case $rt in
+  docker) cfmt='{{.Name}}|{{.Config.Image}}|{{.Image}}|{{.Created}}|{{.State.Status}}|{{.State.ExitCode}}|{{.State.StartedAt}}|{{.State.FinishedAt}}' ;;
+  podman) cfmt='{{.Name}}|{{.Config.Image}}|{{.Image}}|{{.Created}}|{{.State.State}}|{{.State.ExitCode}}|{{.State.StartedTime}}|{{.State.FinishedTime}}' ;;
+esac
+
+# --- image -----------------------------------------------------------------
+image_built=false image_id= image_created= image_size=
+if iline=$("$rt" image inspect -f '{{.Id}}|{{.Created}}|{{.Size}}' "$AITAINER_IMAGE" 2>/dev/null); then
+  IFS='|' read -r image_id image_created image_size <<<"$iline"
+  image_built=true
+fi
+
+# --- dockerfile and rebuild heuristic ---------------------------------------
+# The Dockerfile copies no host files, so its mtime vs the image build time is
+# a sound signal. Base-image or package drift upstream is not detectable here.
+dockerfile_exists=false dockerfile_mtime= rebuild=null
+if [ -f "$AITAINER_DOCKERFILE" ]; then
+  dockerfile_exists=true
+  dockerfile_mtime=$(stat -c %Y "$AITAINER_DOCKERFILE")
+  if [ "$image_built" = true ] && created_epoch=$(date -d "$image_created" +%s 2>/dev/null); then
+    if [ "$dockerfile_mtime" -gt "$created_epoch" ]; then rebuild=true; else rebuild=false; fi
+  fi
+fi
+
+# --- configured container -----------------------------------------------------
+c_exists=false c_state= c_exit= c_started= c_finished=
+if line=$("$rt" inspect -f "$cfmt" "$AITAINER_CONTAINER_NAME" 2>/dev/null); then
+  c_exists=true
+  IFS='|' read -r _ _c_ref _c_id _c_created c_state c_exit c_started c_finished <<<"$line"
+fi
+
+# --- isolated home --------------------------------------------------------------
+home_exists=false home_entries=0
+if [ -d "$AITAINER_HOME_DIR" ]; then
+  home_exists=true
+  home_entries=$(find "$AITAINER_HOME_DIR" -mindepth 1 -maxdepth 1 | wc -l)
+fi
+
+# --- containers matching the configured image (--all) ----------------------------
+match_names=() match_states=() match_images=() match_created=()
+if [ -n "$all" ]; then
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    line=$("$rt" inspect -f "$cfmt" "$id" 2>/dev/null) || continue
+    IFS='|' read -r name cfg_image img_id created state _ _ _ <<<"$line"
+    name=${name#/}
+    # Match by image reference, by resolved image ID (survives tag moves), or
+    # the configured name even after a rebuild left it on an untagged image.
+    if [ "$cfg_image" = "$AITAINER_IMAGE" ] ||
+       { [ -n "$image_id" ] && [ "$img_id" = "$image_id" ]; } ||
+       [ "$name" = "$AITAINER_CONTAINER_NAME" ]; then
+      match_names+=("$name") match_states+=("$state")
+      match_images+=("$cfg_image") match_created+=("$created")
+    fi
+  done < <("$rt" ps -aq 2>/dev/null)
+fi
+
+if [ -n "$json" ]; then
+  if [ "$image_built" = true ]; then
+    image_json=$(jq -n --arg name "$AITAINER_IMAGE" --arg id "$image_id" \
+      --arg created "$image_created" --argjson size "${image_size:-0}" \
+      '{built: true, name: $name, id: $id, created: $created, size_bytes: $size}')
+  else
+    image_json=$(jq -n --arg name "$AITAINER_IMAGE" '{built: false, name: $name}')
+  fi
+  if [ "$dockerfile_exists" = true ]; then
+    df_json=$(jq -n --arg path "$AITAINER_DOCKERFILE" --argjson mtime "$dockerfile_mtime" \
+      '{path: $path, exists: true, modified_epoch: $mtime}')
+  else
+    df_json=$(jq -n --arg path "$AITAINER_DOCKERFILE" '{path: $path, exists: false}')
+  fi
+  if [ "$c_exists" = true ]; then
+    container_json=$(jq -n --arg name "$AITAINER_CONTAINER_NAME" --arg state "$c_state" \
+      --arg started "$c_started" --arg finished "$c_finished" --arg exit "$c_exit" \
+      '{name: $name, exists: true, state: $state}
+       | if $started != "" then . + {started_at: $started} else . end
+       | if $finished != "" then . + {finished_at: $finished} else . end
+       | if $exit != "" then . + {exit_code: ($exit | tonumber)} else . end')
+  else
+    container_json=$(jq -n --arg name "$AITAINER_CONTAINER_NAME" \
+      '{name: $name, exists: false}')
+  fi
+  containers_json=[]
+  if [ -n "$all" ]; then
+    n=${#match_names[@]}
+    for ((i = 0; i < n; i++)); do
+      containers_json=$(jq -c \
+        --arg name "${match_names[$i]}" --arg state "${match_states[$i]}" \
+        --arg image "${match_images[$i]}" --arg created "${match_created[$i]}" \
+        '. += [{name: $name, state: $state, image: $image, created: $created}]' \
+        <<<"$containers_json")
+    done
+  fi
+  jq -n \
+    --arg runtime "$rt" --arg config_file "$AITAINER_CONFIG_FILE" \
+    --argjson image "$image_json" --argjson dockerfile "$df_json" \
+    --argjson rebuild "$rebuild" --argjson container "$container_json" \
+    --arg home_dir "$AITAINER_HOME_DIR" --argjson home_exists "$home_exists" \
+    --argjson home_entries "$home_entries" --argjson containers "$containers_json" \
+    '{runtime: $runtime, config_file: $config_file, image: $image,
+      dockerfile: $dockerfile, rebuild_needed: $rebuild, container: $container,
+      home: {path: $home_dir, exists: $home_exists, entries: $home_entries}}
+     | if $containers == [] then . else . + {containers: $containers} end'
+  exit 0
+fi
+
+printf 'runtime:    %s\n' "$rt"
+printf 'config:     %s\n' "$AITAINER_CONFIG_FILE"
+if [ "$image_built" = true ]; then
+  printf 'image:      %s  built %s (%s, %s)\n' "$AITAINER_IMAGE" \
+    "$(fmt_time "$image_created")" "${image_id#sha256:}" "$(fmt_size "$image_size")"
+else
+  printf 'image:      %s  not built (run '"'"'aitainer build'"'"')\n' "$AITAINER_IMAGE"
+fi
+if [ "$dockerfile_exists" != true ]; then
+  printf 'rebuild:    unknown (dockerfile missing: %s)\n' "$AITAINER_DOCKERFILE"
+elif [ "$rebuild" = true ]; then
+  printf 'rebuild:    Dockerfile changed since the image was built; run '"'"'aitainer build'"'"'\n'
+else
+  printf 'rebuild:    up to date\n'
+fi
+if [ "$c_exists" != true ]; then
+  printf 'container:  %s  not running (run '"'"'aitainer run'"'"')\n' "$AITAINER_CONTAINER_NAME"
+elif [ "$c_state" = running ]; then
+  printf 'container:  %s  running (started %s)\n' "$AITAINER_CONTAINER_NAME" "$(fmt_time "$c_started")"
+else
+  printf 'container:  %s  %s (exit %s, finished %s)\n' "$AITAINER_CONTAINER_NAME" \
+    "$c_state" "${c_exit:-?}" "$(fmt_time "$c_finished")"
+fi
+if [ "$home_exists" = true ]; then
+  if [ "$home_entries" -gt 0 ]; then
+    printf 'home:       %s  exists, %s entries\n' "$AITAINER_HOME_DIR" "$home_entries"
+  else
+    printf 'home:       %s  exists, empty (run '"'"'aitainer home update'"'"')\n' "$AITAINER_HOME_DIR"
+  fi
+else
+  printf 'home:       %s  missing (run '"'"'aitainer home create'"'"')\n' "$AITAINER_HOME_DIR"
+fi
+
+if [ -n "$all" ]; then
+  printf '\n%-16s%-11s%-26s%s\n' CONTAINER STATE IMAGE CREATED
+  n=${#match_names[@]}
+  for ((i = 0; i < n; i++)); do
+    marker=
+    [ "${match_names[$i]}" = "$AITAINER_CONTAINER_NAME" ] && marker='*'
+    printf '%-16s%-11s%-26s%s\n' "${marker}${match_names[$i]}" "${match_states[$i]}" \
+      "${match_images[$i]}" "$(fmt_time "${match_created[$i]}")"
+  done
+fi

@@ -5,7 +5,7 @@ _aitainer() {
   COMPREPLY=()
   cur=${COMP_WORDS[COMP_CWORD]}
   if [ "$COMP_CWORD" -eq 1 ]; then
-    cmds="help build clean config copy credentials enter exec home init run"
+    cmds="help build clean config copy credentials enter exec home init run status"
     COMPREPLY=($(compgen -W "$cmds" -- "$cur"))
     return
   fi
@@ -30,6 +30,7 @@ _aitainer() {
     exec)      COMPREPLY=($(compgen -W "--start" -- "$cur")) ;;
     copy)      COMPREPLY=($(compgen -W "-i" -- "$cur")) ;;
     clean)     COMPREPLY=($(compgen -W "--home --image -y --yes" -- "$cur")) ;;
+    status)    COMPREPLY=($(compgen -W "--all --json" -- "$cur")) ;;
   esac
 }
 complete -F _aitainer aitainer

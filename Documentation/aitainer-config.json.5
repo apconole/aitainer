@@ -71,6 +71,22 @@ Path to the image definition used by
 .BR "aitainer build" .
 Default: the shipped Dockerfile found next to the installed data files.
 .TP
+.B skel_dir
+Skeleton directory copied into the isolated home by
+.BR "aitainer home create" ,
+before the seeding manifest, mirroring how
+.I /etc/skel
+seeds new host homes. A manifest entry wins over a skeleton file at the same
+destination. Default
+.IR /etc/skel ;
+an explicit
+.B null
+disables the copy (the key being absent keeps the default). Not consulted by
+.B update
+or
+.BR status ,
+and a missing or empty directory is skipped with a warning.
+.TP
 .B seeds
 Array of seeding manifest entries, see below. Default entries:
 .I .gitconfig
@@ -131,7 +147,9 @@ home and no host file is moved or deleted.
 Explicit environment variables override the config, which overrides built-in
 defaults: AITAINER_RUNTIME, AITAINER_IMAGE, AITAINER_CONTAINER_NAME,
 AITAINER_USER, AITAINER_HOME_DIR, AITAINER_CONTAINER_HOME,
-AITAINER_HOST_LINK_PREFIX, AITAINER_TMPFS_SIZE, AITAINER_DOCKERFILE.
+AITAINER_HOST_LINK_PREFIX, AITAINER_TMPFS_SIZE, AITAINER_DOCKERFILE,
+AITAINER_SKEL_DIR. An empty value counts as unset, so disabling the skeleton
+copy is only expressible as \fBskel_dir\fP: null in the config.
 .SH FILES
 .I ~/.config/aitainer/config.json
 .SH "SEE ALSO"

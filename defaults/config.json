@@ -8,6 +8,7 @@
   "host_link_prefix": "/host-home",
   "tmpfs_size": "512m",
   "dockerfile": null,
+  "skel_dir": "/etc/skel",
   "seeds": [
     { "src": ".gitconfig", "mode": "copy" },
     { "src": ".config/opencode", "mode": "bind" },

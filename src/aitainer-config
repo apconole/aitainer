@@ -16,12 +16,12 @@ usage: aitainer config <subcommand> [args]
   path                         print the config file location
 
 keys: runtime image container_name user home_dir container_home
-      host_link_prefix tmpfs_size dockerfile seeds
+      host_link_prefix tmpfs_size dockerfile skel_dir seeds
 EOF
 }
 
 scalar_keys=(runtime image container_name user home_dir container_home
-             host_link_prefix tmpfs_size dockerfile)
+             host_link_prefix tmpfs_size dockerfile skel_dir)
 
 is_scalar_key() {
   local k
@@ -82,11 +82,12 @@ case $cmd in
       --arg container_name "$AITAINER_CONTAINER_NAME" --arg user "$AITAINER_USER" \
       --arg home_dir "$AITAINER_HOME_DIR" --arg container_home "$AITAINER_CONTAINER_HOME" \
       --arg host_link_prefix "$AITAINER_HOST_LINK_PREFIX" --arg tmpfs_size "$AITAINER_TMPFS_SIZE" \
-      --arg dockerfile "$AITAINER_DOCKERFILE" --argjson seeds "$seeds_json" \
+      --arg dockerfile "$AITAINER_DOCKERFILE" --arg skel_dir "$AITAINER_SKEL_DIR" \
+      --argjson seeds "$seeds_json" \
       '{runtime: $runtime, image: $image, container_name: $container_name, user: $user,
         home_dir: $home_dir, container_home: $container_home,
         host_link_prefix: $host_link_prefix, tmpfs_size: $tmpfs_size,
-        dockerfile: $dockerfile, seeds: $seeds}'
+        dockerfile: $dockerfile, skel_dir: $skel_dir, seeds: $seeds}'
     ;;
   seed)
     sub=${1:-}; shift || true

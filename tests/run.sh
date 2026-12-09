@@ -27,7 +27,7 @@ new_env() {
   unset AITAINER_CONFIG_DIR XDG_CONFIG_HOME XDG_DATA_HOME
   local v
   for v in RUNTIME IMAGE CONTAINER_NAME USER HOME_DIR CONTAINER_HOME \
-           HOST_LINK_PREFIX TMPFS_SIZE DOCKERFILE; do
+           HOST_LINK_PREFIX TMPFS_SIZE DOCKERFILE SKEL_DIR; do
     unset "AITAINER_$v"
   done
 }
@@ -160,6 +160,8 @@ case $out in *"$HOME:/host-home:ro\\,z"*) bad "link mount stays unlabeled" ;;
 
 # --- home provisioning -------------------------------------------------------
 new_env t5; aitainer init >/dev/null
+mkdir -p "$root/empty-skel"   # keep the default host /etc/skel out of this test
+export AITAINER_SKEL_DIR=$root/empty-skel
 echo 'x' >"$HOME/.gitconfig"; mkdir -p "$HOME/.config/opencode" "$HOME/.opencode"
 expect_ok "home create" "provisioned" aitainer home create
 expect_ok "status ok" "copy  .gitconfig: ok" aitainer home status
@@ -173,6 +175,40 @@ lh=$HOME/.cache/aitainer/.linkme
 [ -L "$lh" ] && [ "$(readlink "$lh")" = "/host-home/.linkme" ] \
   && ok "link seed symlinked" || bad "link seed symlinked"
 [ -d "$HOME/.cache/aitainer/.opencode" ] && ok "bind mount point created" || bad "bind mount point created"
+
+# --- skeleton directory --------------------------------------------------------
+new_env t5b; aitainer init >/dev/null
+expect_eq "skel_dir default" /etc/skel "$(aitainer config get skel_dir)"
+expect_ok "dump has skel_dir" "" jq -e '.skel_dir == "/etc/skel"' <<<"$(aitainer config dump)"
+expect_ok "set skel_dir null" "" aitainer config set skel_dir null
+expect_eq "skel_dir null disables" "" "$(aitainer config get skel_dir)"
+
+skel=$root/skel-src; mkdir -p "$skel/.config" "$HOME/.config/opencode" "$HOME/.opencode"
+# Sizes must differ from the seed counterpart: rsync's quick check is
+# size+mtime, and coarse filesystem timestamps make mtime unreliable here.
+echo 'skeleton bashrc' >"$skel/.bashrc"; echo skel-profile >"$skel/.profile"
+echo skel-cfg >"$skel/.config/app.conf"
+echo 'x' >"$HOME/.gitconfig"
+export AITAINER_SKEL_DIR=$skel
+hd=$HOME/.cache/aitainer
+expect_ok "home create with skeleton" "provisioned" aitainer home create
+[ "$(cat "$hd/.bashrc")" = 'skeleton bashrc' ] && ok "skeleton file copied" || bad "skeleton file copied"
+[ -f "$hd/.config/app.conf" ] && ok "skeleton subdir copied" || bad "skeleton subdir copied"
+# Seeds apply after the skeleton and win at the same destination.
+echo 'host bashrc from seed' >"$HOME/.bashrc"
+aitainer config seed add .bashrc copy >/dev/null
+aitainer home update >/dev/null
+[ "$(cat "$hd/.bashrc")" = 'host bashrc from seed' ] && ok "seed beats skeleton at same dest" \
+  || bad "seed beats skeleton at same dest ($(cat "$hd/.bashrc"))"
+# update must not re-copy the skeleton.
+echo changed >"$skel/.profile"
+aitainer home update >/dev/null
+[ "$(cat "$hd/.profile")" = skel-profile ] && ok "update skips skeleton" || bad "update skips skeleton"
+unset AITAINER_SKEL_DIR
+
+new_env t5c; aitainer init >/dev/null
+expect_ok "missing skeleton warns, still creates" "skeleton dir missing" \
+  env AITAINER_SKEL_DIR=$root/no-such-skel aitainer home create
 
 # --- status -------------------------------------------------------------------
 new_env t6; aitainer init >/dev/null

@@ -27,7 +27,13 @@ there.
 .SH ACTIONS
 .TP
 .B create
-Provision into an empty or missing home. Fails if it is not empty.
+Provision into an empty or missing home. Fails if it is not empty. First
+copies the
+.B skel_dir
+skeleton (default
+.IR /etc/skel )
+into the home, then applies the manifest, so manifest entries win over
+skeleton files at the same destination.
 .TP
 .B update
 Refresh copies and links. Idempotent.

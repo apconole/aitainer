@@ -39,10 +39,11 @@ def checkseed:
     else . end;
 if type != "object" then error("config must be a JSON object") else . end
 | badkeys(["runtime", "image", "container_name", "user", "home_dir",
-           "container_home", "host_link_prefix", "tmpfs_size", "dockerfile", "seeds"])
+           "container_home", "host_link_prefix", "tmpfs_size", "dockerfile",
+           "skel_dir", "seeds"])
 | optstr("runtime") | optstr("image") | optstr("container_name") | optstr("user")
 | optstr("home_dir") | optstr("container_home") | optstr("host_link_prefix")
-| optstr("tmpfs_size") | optstr("dockerfile")
+| optstr("tmpfs_size") | optstr("dockerfile") | optstr("skel_dir")
 | oneof("runtime"; ["auto", "podman", "docker"])
 | if has("seeds") and (.seeds != null) then
     (if (.seeds | type) != "array" then error("seeds must be an array") else . end)
@@ -98,17 +99,19 @@ aitainer::load_config() {
   fi
 
   # Capture env overrides before assignments clobber them.
-  local keys=(RUNTIME IMAGE CONTAINER_NAME USER HOME_DIR CONTAINER_HOME HOST_LINK_PREFIX TMPFS_SIZE DOCKERFILE)
+  local keys=(RUNTIME IMAGE CONTAINER_NAME USER HOME_DIR CONTAINER_HOME HOST_LINK_PREFIX TMPFS_SIZE DOCKERFILE SKEL_DIR)
   local envvals=() k
   for k in "${keys[@]}"; do
     eval "envvals+=(\"\${AITAINER_$k:-}\")"
   done
 
-  local rt img name usr hdir chome lpfx tsz dfile
+  local rt img name usr hdir chome lpfx tsz dfile skdir
   # Unit separator, not tab: IFS whitespace would collapse empty fields.
-  IFS=$'\x1f' read -r rt img name usr hdir chome lpfx tsz dfile < <(
+  # skel_dir is special: key omitted means /etc/skel, explicit null ("") disables.
+  IFS=$'\x1f' read -r rt img name usr hdir chome lpfx tsz dfile skdir < <(
     jq -r '[.runtime, .image, .container_name, .user, .home_dir, .container_home,
-            .host_link_prefix, .tmpfs_size, .dockerfile]
+            .host_link_prefix, .tmpfs_size, .dockerfile,
+            (if has("skel_dir") then (.skel_dir // "") else "/etc/skel" end)]
            | map(if . == null then "" else . end) | join("\u001f")' "$AITAINER_CONFIG_FILE")
 
   AITAINER_RUNTIME=${rt:-auto}
@@ -117,6 +120,8 @@ aitainer::load_config() {
   AITAINER_USER=${usr:-$(id -un)}
   AITAINER_HOST_LINK_PREFIX=${lpfx:-/host-home}
   AITAINER_TMPFS_SIZE=${tsz:-512m}
+  # Empty means disabled (explicit null in config); see extraction above.
+  AITAINER_SKEL_DIR=$skdir
   AITAINER_HOME_DIR=$(aitainer::expand_path "${hdir:-$HOME/.cache/aitainer}")
   AITAINER_CONTAINER_HOME=${chome:-/home/$AITAINER_USER}
   if [ -n "$dfile" ]; then
@@ -134,6 +139,7 @@ aitainer::load_config() {
   done
   AITAINER_HOME_DIR=$(aitainer::expand_path "$AITAINER_HOME_DIR")
   AITAINER_DOCKERFILE=$(aitainer::expand_path "$AITAINER_DOCKERFILE")
+  AITAINER_SKEL_DIR=$(aitainer::expand_path "$AITAINER_SKEL_DIR")
 
   AITAINER_SEED_SRC=() AITAINER_SEED_MODE=() AITAINER_SEED_DEST=() AITAINER_SEED_NOTE=()
   local s m d c

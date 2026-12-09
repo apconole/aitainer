@@ -23,6 +23,21 @@ stale() {
   fi
 }
 
+# Copy the skeleton directory into a fresh home (create only). Missing or
+# empty skeletons are skipped with a warning; seeds apply afterwards and win.
+copy_skel() {
+  [ -n "$AITAINER_SKEL_DIR" ] || return 0
+  if [ ! -d "$AITAINER_SKEL_DIR" ]; then
+    aitainer::warn "skeleton dir missing, skipped: $AITAINER_SKEL_DIR"
+    return 0
+  fi
+  [ -n "$(ls -A "$AITAINER_SKEL_DIR" 2>/dev/null)" ] || return 0
+  mkdir -p "$AITAINER_HOME_DIR"
+  # No ownership preservation (-og): the skeleton is typically root-owned;
+  # copies must belong to the user provisioning the home.
+  rsync -rlptD "$AITAINER_SKEL_DIR/" "$AITAINER_HOME_DIR/"
+}
+
 provision() {
   local i src dest target mode note
   mkdir -p "$AITAINER_HOME_DIR"
@@ -88,6 +103,7 @@ case $action in
   create)
     [ -d "$AITAINER_HOME_DIR" ] && [ -n "$(ls -A "$AITAINER_HOME_DIR" 2>/dev/null)" ] &&
       aitainer::die "isolated home not empty: $AITAINER_HOME_DIR (use 'aitainer home update')"
+    copy_skel
     provision
     echo "provisioned: $AITAINER_HOME_DIR" ;;
   update)
